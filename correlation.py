@@ -1,0 +1,46 @@
+"""Deterministic alert correlation: groups alerts that share a user, IP or host."""
+
+import json
+from pathlib import Path
+
+ALERTS_FILE = Path(__file__).parent / "Data" / "alerts.json"
+
+
+def _entity_keys(alert: dict) -> set[str]:
+    entities = alert.get("entities", {})
+    keys = {f"{field}:{entities[field].lower()}" for field in ("user", "host", "target") if entities.get(field)}
+    keys |= {f"ip:{ip}" for ip in entities.get("ips", [])}
+    return keys
+
+
+def group_alerts() -> str:
+    """Group the alerts in the queue into cases. Two alerts are in the same case when they
+    share a user, IP or host. Returns one line per case with its alert IDs and the shared entities."""
+    alerts = json.loads(ALERTS_FILE.read_text(encoding="utf-8"))
+    parent = {a["id"]: a["id"] for a in alerts}
+
+    def root(alert_id: str) -> str:
+        while parent[alert_id] != alert_id:
+            alert_id = parent[alert_id]
+        return alert_id
+
+    first_seen = {}
+    for alert in alerts:
+        for key in _entity_keys(alert):
+            if key in first_seen:
+                parent[root(alert["id"])] = root(first_seen[key])
+            else:
+                first_seen[key] = alert["id"]
+
+    cases = {}
+    for alert in alerts:
+        cases.setdefault(root(alert["id"]), []).append(alert)
+
+    lines = []
+    for n, members in enumerate(cases.values(), 1):
+        line = f"case-{n:02d}: {', '.join(a['id'] for a in members)}"
+        if len(members) > 1:
+            shared = set.intersection(*(_entity_keys(a) for a in members))
+            line += f" (shared: {', '.join(sorted(shared))})"
+        lines.append(line)
+    return "\n".join(lines)
