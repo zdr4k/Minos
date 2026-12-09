@@ -8,7 +8,10 @@ LAB_DIR = Path(__file__).parent
 
 backend = CompositeBackend(
     default=StateBackend(),
-    routes={"/alerts/": FilesystemBackend(root_dir=LAB_DIR / "Data", virtual_mode=True)},
+    routes={
+        "/alerts/": FilesystemBackend(root_dir=LAB_DIR / "Data", virtual_mode=True),
+        "/memories/": FilesystemBackend(root_dir=LAB_DIR / "memories", virtual_mode=True)
+        },
 )
 
 agent = create_deep_agent(
@@ -18,6 +21,7 @@ agent = create_deep_agent(
         "For each alert say: true positive, benign positive or false positive, "
         "and whether it needs escalation to L2. One line per alert."
     ),
+    memory=["/memories/AGENTS.md"],
     backend=backend,
 )
 
