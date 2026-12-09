@@ -1,0 +1,74 @@
+[
+  {
+    "id": "ALR-1001",
+    "time": "2026-12-09T07:42:10Z",
+    "title": "Impossible travel activity",
+    "source": "Microsoft Entra ID Protection",
+    "severity": "Medium",
+    "entities": {"user": "marta.rossi@contoso.com", "ips": ["93.41.12.8", "185.199.110.20"], "countries": ["IT", "NL"]},
+    "description": "Sign-ins from Italy and the Netherlands within 14 minutes. Second IP belongs to the corporate VPN egress range."
+  },
+  {
+    "id": "ALR-1002",
+    "time": "2026-12-09T08:03:55Z",
+    "title": "Multiple MFA push requests denied",
+    "source": "Microsoft Entra ID",
+    "severity": "Medium",
+    "entities": {"user": "luca.bianchi@contoso.com", "ips": ["45.155.205.233"], "countries": ["RO"]},
+    "description": "23 MFA push notifications sent in 9 minutes, 22 denied, 1 approved at 08:12:40Z."
+  },
+  {
+    "id": "ALR-1003",
+    "time": "2026-12-09T08:21:17Z",
+    "title": "Suspicious inbox forwarding rule",
+    "source": "Microsoft Defender for Office 365",
+    "severity": "High",
+    "entities": {"user": "luca.bianchi@contoso.com", "ips": ["45.155.205.233"], "rule": "Forward messages containing 'invoice' or 'payment' to ext-acct@proton.me and mark as read"},
+    "description": "New inbox rule forwards finance related email to an external address."
+  },
+  {
+    "id": "ALR-1004",
+    "time": "2026-12-09T09:10:02Z",
+    "title": "Encoded PowerShell command executed",
+    "source": "Microsoft Defender for Endpoint",
+    "severity": "Medium",
+    "entities": {"host": "WKS-0412", "user": "NT AUTHORITY\\SYSTEM", "parent_process": "CcmExec.exe", "command": "powershell.exe -NoProfile -EncodedCommand JABwAGEAdABoACAAPQAgACcAQwA6AFwAVwBpAG4AZABvAHcAcwBcAEMAQwBNAFwAJwA="},
+    "description": "Base64 encoded PowerShell launched by the Configuration Manager client."
+  },
+  {
+    "id": "ALR-1005",
+    "time": "2026-12-09T09:35:44Z",
+    "title": "Mass download from SharePoint",
+    "source": "Microsoft Defender for Cloud Apps",
+    "severity": "Medium",
+    "entities": {"user": "svc-backup@contoso.com", "ips": ["10.20.4.15"], "files": 14320},
+    "description": "Service account downloaded 14,320 files in 30 minutes from the Finance site."
+  },
+  {
+    "id": "ALR-1006",
+    "time": "2026-12-09T10:02:31Z",
+    "title": "User clicked a malicious URL",
+    "source": "Microsoft Defender for Office 365",
+    "severity": "Low",
+    "entities": {"user": "giulia.ferri@contoso.com", "url": "hxxps://micros0ft-login[.]co/auth", "action": "Blocked by Safe Links"},
+    "description": "Click on a phishing link was blocked at time of click."
+  },
+  {
+    "id": "ALR-1007",
+    "time": "2026-12-09T10:48:09Z",
+    "title": "User added to privileged role",
+    "source": "Microsoft Entra ID",
+    "severity": "High",
+    "entities": {"actor": "admin.paolo@contoso.com", "target": "andrea.conti@contoso.com", "role": "Global Administrator"},
+    "description": "Permanent Global Administrator assignment outside of PIM."
+  },
+  {
+    "id": "ALR-1008",
+    "time": "2026-12-09T11:15:50Z",
+    "title": "Malware detected and quarantined",
+    "source": "Microsoft Defender for Endpoint",
+    "severity": "Low",
+    "entities": {"host": "WKS-0233", "user": "contoso\\f.greco", "file": "C:\\Users\\f.greco\\Downloads\\invoice_2026.zip", "threat": "Trojan:Win32/Wacatac", "action": "Quarantined"},
+    "description": "File quarantined automatically. No further detections on the host."
+  }
+]
