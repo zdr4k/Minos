@@ -44,3 +44,14 @@ def group_alerts() -> str:
             line += f" (shared: {', '.join(sorted(shared))})"
         lines.append(line)
     return "\n".join(lines)
+
+
+def get_case_alerts(alert_ids: str) -> str:
+    """Return the full JSON of the given alerts only. alert_ids is a comma separated list,
+    e.g. 'ALR-1002, ALR-1003'."""
+    wanted = {a.strip().upper() for a in alert_ids.split(",") if a.strip()}
+    alerts = json.loads(ALERTS_FILE.read_text(encoding="utf-8"))
+    found = [a for a in alerts if a["id"] in wanted]
+    missing = wanted - {a["id"] for a in found}
+    result = json.dumps(found, indent=2, ensure_ascii=False)
+    return result + (f"\nNot found: {', '.join(sorted(missing))}" if missing else "")
