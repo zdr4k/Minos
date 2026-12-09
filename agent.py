@@ -13,7 +13,7 @@ from dotenv import load_dotenv
 from langchain.agents.middleware import AgentMiddleware, TodoListMiddleware
 from langchain.chat_models import init_chat_model
 
-from correlation import get_case_alerts, group_alerts
+from correlation import case_summary, get_case_alerts, group_alerts
 
 load_dotenv()
 LAB_DIR = Path(__file__).parent
@@ -59,9 +59,24 @@ class SaveCaseFile(AgentMiddleware):
 
     def after_agent(self, state, runtime):
         messages = state["messages"]
-        match = re.search(r"case-\d+", messages[0].text)
+        task = messages[0].text
+        match = re.search(r"case-\d+", task)
         case_id = match.group(0) if match else "case-unknown"
-        backend.write(f"/workspace/cases/{case_id}.md", messages[-1].text)
+        alert_ids = sorted(set(re.findall(r"ALR-\d+", task)))
+        header = f"# {case_id}\nAlerts: {', '.join(alert_ids)}\n\n"
+        backend.write(f"/workspace/cases/{case_id}.md", header + messages[-1].text)
+        return None
+
+
+class AddReportSummary(AgentMiddleware):
+    """Puts the counts from case_summary at the top of report.md, so the model never writes them."""
+
+    def after_agent(self, state, runtime):
+        counts = case_summary().split("\n\n")[0]
+        summary = "\n".join(f"- {line[0].upper()}{line[1:]}" for line in counts.splitlines())
+        result = backend.read("/workspace/report.md")
+        body = (result.file_data or {}).get("content", "") if result.error is None else ""
+        backend.write("/workspace/report.md", f"# L1 Shift Report\n\n## Summary\n{summary}\n\n{body}")
         return None
 
 
@@ -93,14 +108,16 @@ REPORTER = {
     "description": "Writes the shift report for L2 from the case files. Call it once, after every case is investigated.",
     "system_prompt": (
         "You write the L1 shift report for the L2 team.\n"
-        "Read every file in /workspace/cases/ and write /workspace/report.md with:\n"
-        "1. Summary: number of alerts, cases, escalations and closures.\n"
-        "2. Escalated cases first: case id, alert IDs, what happened, why it is escalated, next step.\n"
-        "3. Closed cases: one line each with the reason.\n"
-        "Use only what the case files say. Reply with the report path."
+        "1. Call case_summary to get the list of cases and their decisions.\n"
+        "2. Read the case files in /workspace/cases/ to write the narrative.\n"
+        "Write /workspace/report.md with two sections and nothing else (no title, no summary, no counts):\n"
+        "## Escalated cases: for each one, alert IDs, what happened, why it is escalated, next step.\n"
+        "## Closed cases: one line per case from case_summary, with the reason.\n"
+        "Every case in case_summary must appear. Reply with the report path."
     ),
     "model": model(REPORTER_MODEL),
-    "tools": [],
+    "tools": [case_summary],
+    "middleware": [AddReportSummary()],
     "permissions": [
         FilesystemPermission(operations=["write"], paths=["/workspace/report.md"], mode="allow"),
         FilesystemPermission(operations=["write"], paths=["/**"], mode="deny"),

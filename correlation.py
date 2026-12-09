@@ -1,6 +1,7 @@
 """Deterministic alert correlation: groups alerts that share a user, IP or host."""
 
 import json
+import re
 from pathlib import Path
 
 ALERTS_FILE = Path(__file__).parent / "Data" / "alerts.json"
@@ -55,3 +56,22 @@ def get_case_alerts(alert_ids: str) -> str:
     missing = wanted - {a["id"] for a in found}
     result = json.dumps(found, indent=2, ensure_ascii=False)
     return result + (f"\nNot found: {', '.join(sorted(missing))}" if missing else "")
+
+
+CASES_DIR = Path(__file__).parent / "output" / "cases"
+
+
+def case_summary() -> str:
+    """Count cases and verdicts from the case files. Use these numbers in the report as they are."""
+    rows, escalated = [], 0
+    for path in sorted(CASES_DIR.glob("case-*.md")):
+        text = path.read_text(encoding="utf-8")
+        lines = text.splitlines()
+        alerts = lines[1].removeprefix("Alerts: ") if len(lines) > 1 else "?"
+        decision = "escalate" if re.search(r"\|\s*escalate", text, re.IGNORECASE) else "close"
+        escalated += decision == "escalate"
+        rows.append(f"{path.stem} | {alerts} | {decision}")
+    total_alerts = sum(len(r.split(" | ")[1].split(", ")) for r in rows)
+    head = (f"alerts: {total_alerts}\ncases: {len(rows)}\n"
+            f"escalated cases: {escalated}\nclosed cases: {len(rows) - escalated}")
+    return head + "\n\n" + "\n".join(rows)
