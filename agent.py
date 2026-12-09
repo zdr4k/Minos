@@ -1,6 +1,7 @@
 from pathlib import Path
 from deepagents import create_deep_agent
 from deepagents.backends import CompositeBackend, FilesystemBackend, StateBackend
+from langchain.chat_models import init_chat_model
 from dotenv import load_dotenv
 
 load_dotenv()
@@ -10,19 +11,21 @@ backend = CompositeBackend(
     default=StateBackend(),
     routes={
         "/alerts/": FilesystemBackend(root_dir=LAB_DIR / "Data", virtual_mode=True),
-        "/memories/": FilesystemBackend(root_dir=LAB_DIR / "memories", virtual_mode=True)
+        "/memories/": FilesystemBackend(root_dir=LAB_DIR / "memories", virtual_mode=True),
+        "/skills/": FilesystemBackend(root_dir=LAB_DIR / "skills", virtual_mode=True),
         },
 )
 
 agent = create_deep_agent(
-    model="openai:gpt-4o-mini",
+    model=init_chat_model("openai:gpt-4o-mini",temperature=0),
     system_prompt=(
-        "You are an L1 SOC analyst. Read /alerts/alerts.json. "
-        "For each alert say: true positive, benign positive or false positive, "
-        "and whether it needs escalation to L2. One line per alert."
+        "You are Minos, an L1 SOC analyst. "
+        "Before triaging, read the l1-triage skill and follow its verdict definitions and output format. "
+        "Triage every alert in /alerts/alerts.json."
     ),
     memory=["/memories/AGENTS.md"],
     backend=backend,
+    skills=["/skills/"],
 )
 
 if __name__ == "__main__":
