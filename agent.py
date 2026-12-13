@@ -12,15 +12,16 @@ from deepagents.backends import CompositeBackend, FilesystemBackend, StateBacken
 from dotenv import load_dotenv
 from langchain.agents.middleware import AgentMiddleware, TodoListMiddleware
 from langchain.chat_models import init_chat_model
+from langchain_core.messages import HumanMessage
 
 from correlation import case_summary, get_case_alerts, group_alerts
 
 load_dotenv()
 LAB_DIR = Path(__file__).parent
 
-COORDINATOR_MODEL = "openai:gpt-4o-mini"   # mechanical work: plan and delegate
-INVESTIGATOR_MODEL = "openai:gpt-4.1"      # judgment: the verdicts
-REPORTER_MODEL = "openai:gpt-4o-mini"      # summarizing files that already exist
+COORDINATOR_MODEL = "openai:gpt-4o-mini"  # mechanical work: plan and delegate
+INVESTIGATOR_MODEL = "openai:gpt-4.1"  # judgment: the verdicts
+REPORTER_MODEL = "openai:gpt-4o-mini"  # summarizing files that already exist
 
 
 def model(name: str):
@@ -42,6 +43,7 @@ backend = CompositeBackend(
 
 
 # ---------- Middleware: take the decisions away from the model ----------
+
 
 class PinSkill(AgentMiddleware):
     """Loads a skill into the conversation before the first model call."""
@@ -65,7 +67,15 @@ class SaveCaseFile(AgentMiddleware):
         alert_ids = sorted(set(re.findall(r"ALR-\d+", task)))
         header = f"# {case_id}\nAlerts: {', '.join(alert_ids)}\n\n"
         backend.write(f"/workspace/cases/{case_id}.md", header + messages[-1].text)
-        return None
+
+
+class InjectCaseFiles(AgentMiddleware):
+    """Puts every case file into the reporter's conversation before its first model call."""
+
+    def before_agent(self, state, runtime):
+        cases = sorted((LAB_DIR / "output" / "cases").glob("case-*.md"))
+        text = "\n\n---\n\n".join(p.read_text(encoding="utf-8") for p in cases)
+        return {"messages": [HumanMessage(content=f"These are today's case files:\n\n{text}")]}
 
 
 class AddReportSummary(AgentMiddleware):
@@ -77,7 +87,6 @@ class AddReportSummary(AgentMiddleware):
         result = backend.read("/workspace/report.md")
         body = (result.file_data or {}).get("content", "") if result.error is None else ""
         backend.write("/workspace/report.md", f"# L1 Shift Report\n\n## Summary\n{summary}\n\n{body}")
-        return None
 
 
 # ---------- Subagents ----------
@@ -105,19 +114,22 @@ INVESTIGATOR = {
 
 REPORTER = {
     "name": "reporter",
-    "description": "Writes the shift report for L2 from the case files. Call it once, after every case is investigated.",
+    "description": (
+        "Writes the shift report for L2 from the case files. Call it once, after every case is investigated."
+    ),
     "system_prompt": (
         "You write the L1 shift report for the L2 team.\n"
-        "1. Call case_summary to get the list of cases and their decisions.\n"
-        "2. Read the case files in /workspace/cases/ to write the narrative.\n"
+        "The case files are in the conversation. Use only what they say. "
+        "Do not invent teams, customers, errors or actions.\n"
         "Write /workspace/report.md with two sections and nothing else (no title, no summary, no counts):\n"
-        "## Escalated cases: for each one, alert IDs, what happened, why it is escalated, next step.\n"
-        "## Closed cases: one line per case from case_summary, with the reason.\n"
-        "Every case in case_summary must appear. Reply with the report path."
+        "## Escalated cases: for each case, its case id, all its alert IDs, what happened, "
+        "why it is escalated and the next step, taken from the case file.\n"
+        "## Closed cases: one line per case with its case id, alert IDs and the reason from the case file.\n"
+        "Every case file must appear in the report. Reply with the report path."
     ),
     "model": model(REPORTER_MODEL),
-    "tools": [case_summary],
-    "middleware": [AddReportSummary()],
+    "tools": [],
+    "middleware": [InjectCaseFiles(), AddReportSummary()],
     "permissions": [
         FilesystemPermission(operations=["write"], paths=["/workspace/report.md"], mode="allow"),
         FilesystemPermission(operations=["write"], paths=["/**"], mode="deny"),
@@ -149,7 +161,8 @@ agent = create_deep_agent(
 if __name__ == "__main__":
     for namespace, update in agent.stream(
         {"messages": [{"role": "user", "content": "Triage today's alerts."}]},
-        stream_mode="updates", subgraphs=True,
+        stream_mode="updates",
+        subgraphs=True,
     ):
         who = "subagent" if namespace else "minos"
         for node in update.values():

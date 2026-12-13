@@ -68,10 +68,15 @@ def case_summary() -> str:
         text = path.read_text(encoding="utf-8")
         lines = text.splitlines()
         alerts = lines[1].removeprefix("Alerts: ") if len(lines) > 1 else "?"
-        decision = "escalate" if re.search(r"\|\s*escalate", text, re.IGNORECASE) else "close"
+        verdicts = re.findall(
+            r"^\W*(ALR-\d+)\W*\|\W*(TP|BP|FP)\W*\|\W*(escalate|close)\b", text, re.IGNORECASE | re.MULTILINE
+        )
+        decision = "escalate" if any(v[2].lower() == "escalate" for v in verdicts) else "close"
         escalated += decision == "escalate"
         rows.append(f"{path.stem} | {alerts} | {decision}")
     total_alerts = sum(len(r.split(" | ")[1].split(", ")) for r in rows)
-    head = (f"alerts: {total_alerts}\ncases: {len(rows)}\n"
-            f"escalated cases: {escalated}\nclosed cases: {len(rows) - escalated}")
+    head = (
+        f"alerts: {total_alerts}\ncases: {len(rows)}\n"
+        f"escalated cases: {escalated}\nclosed cases: {len(rows) - escalated}"
+    )
     return head + "\n\n" + "\n".join(rows)
