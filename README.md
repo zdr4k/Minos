@@ -1,5 +1,8 @@
 # Minos: L1 SOC triage with Deep Agents
 
+[![CI](https://github.com/zdr4k/Minos-SOC-DeepAgent/actions/workflows/ci.yml/badge.svg)](https://github.com/zdr4k/Minos-SOC-DeepAgent/actions/workflows/ci.yml)
+[![Security](https://github.com/zdr4k/Minos-SOC-DeepAgent/actions/workflows/security.yml/badge.svg)](https://github.com/zdr4k/Minos-SOC-DeepAgent/actions/workflows/security.yml)
+
 Minos is a lab built with [LangChain Deep Agents](https://github.com/langchain-ai/deepagents). It reads a queue of security alerts, groups related alerts into cases, decides which ones need an analyst and closes the rest with evidence.
 
 Companion code for **Underground Labs #03** on The Big Rollback.
@@ -14,7 +17,6 @@ Companion code for **Underground Labs #03** on The Big Rollback.
 The agents only see virtual paths. A `CompositeBackend` maps each one to a local folder:
 
 ```
-/alerts/     -> Data/          alert queue (input)
 /memories/   -> memories/      environment context
 /skills/     -> skills/        playbooks
 /workspace/  -> output/        case files written by the agents
@@ -50,15 +52,19 @@ python check_setup.py
 python agent.py
 ```
 
-Every step is printed with the agent that took it (`[minos]`, `[investigator #2]`) and saved to `output/trace.jsonl`. Case files land in `output/cases/`.
+Every tool call is printed with the agent that made it (`[minos]` or `[subagent]`). Case files land in `output/cases/` and the shift report in `output/report.md`.
 
 ## Layout
 
 ```
-agent.py                    coordinator, investigator and backend
-trace_printer.py            labeled trace and JSONL log
+agent.py                    coordinator, investigator, reporter and backend
+correlation.py              group_alerts, get_case_alerts, case_summary
+eval.py                     end to end eval against Data/expected.json
 check_setup.py              verifies alerts, memory and skill are readable
 Data/alerts.json            alert queue
+Data/expected.json          ground truth for eval.py
+tests/                      unit and wiring tests (no API calls)
+.github/                    CI, security and eval workflows, Dependabot
 memories/AGENTS.md          environment context
 skills/l1-triage/SKILL.md   L1 triage playbook
 output/                     created on run (git ignored)
@@ -70,6 +76,25 @@ output/                     created on run (git ignored)
 * Change the prompt back to "one line per alert" and check whether the agent still opens the skill.
 * Swap `gpt-4o-mini` for a larger model and compare the case files.
 * Add your own alerts and environment facts.
+
+## CI and security checks
+
+Every push and pull request runs:
+
+* **CI**: Ruff lint and format check, `check_setup.py`, and the test suite. The tests drive the real agent graph with a scripted fake model, so they check the wiring (memory and skill reach the investigator, tools are not inherited, permissions block writes, report counts come from code) without calling any API.
+* **SAST**: CodeQL with the `security-extended` queries, and Bandit.
+* **Dependency audit**: pip-audit against `requirements.txt`. Dependabot opens update PRs weekly.
+* **Secret scan**: Gitleaks over the full git history.
+
+The security workflow also runs weekly, so new advisories show up even when the code does not change.
+
+**Agent eval** is the dynamic test. Minos has no web endpoint, so classic DAST does not apply. Instead, `eval.py` runs the agent for real and compares its cases with `Data/expected.json`, failing on missed incidents (false negatives), unneeded escalations and wrong grouping. It is manual only, because it calls the OpenAI API:
+
+```bash
+python eval.py
+```
+
+On GitHub: Actions, Agent eval, Run workflow. It needs an `OPENAI_API_KEY` repository secret.
 
 ## Limitations
 

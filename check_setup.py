@@ -1,27 +1,32 @@
-"""Checks what Minos actually sees through the backend, without calling the model."""
+"""Checks the files Minos depends on, without calling the model."""
 
+import json
 import os
 
 os.environ.setdefault("OPENAI_API_KEY", "not-needed-for-this-check")
 
 import agent  # noqa: E402  (builds the agent, no model call)
+from correlation import ALERTS_FILE  # noqa: E402
 
-backend = agent.backend
+ok = True
 
-for label, path in [("alerts", "/alerts/alerts.json"),
-                    ("memory", "/memories/AGENTS.md"),
-                    ("skill", "/skills/l1-triage/SKILL.md")]:
-    r = backend.read(path)
-    content = (r.file_data or {}).get("content", "") if r.error is None else ""
-    if r.error:
-        print(f"[FAIL] {label}: {r.error}")
+try:
+    alerts = json.loads(ALERTS_FILE.read_text(encoding="utf-8"))
+    print(f"[OK]   alerts: {len(alerts)} alerts in {ALERTS_FILE.name}")
+except (OSError, json.JSONDecodeError) as exc:
+    ok = False
+    print(f"[FAIL] alerts: {exc}")
+
+for label, path in [("memory", "/memories/AGENTS.md"), ("skill", "/skills/l1-triage/SKILL.md")]:
+    result = agent.backend.read(path)
+    content = (result.file_data or {}).get("content", "") if result.error is None else ""
+    if result.error:
+        ok = False
+        print(f"[FAIL] {label}: {result.error}")
     elif "empty contents" in content:
+        ok = False
         print(f"[FAIL] {label}: file exists but is EMPTY")
     else:
         print(f"[OK]   {label}: {len(content)} chars")
 
-print("\n/skills/ contains:", [e["path"] for e in (backend.ls("/skills/").entries or [])])
-
-src = open(agent.__file__, encoding="utf-8").read()
-print("memory= passed to create_deep_agent:", "memory=" in src)
-print("skills= passed to create_deep_agent:", "skills=" in src)
+raise SystemExit(0 if ok else 1)

@@ -1,0 +1,12 @@
+{
+  "description": "Ground truth for the eight lab alerts. Used by eval.py to check a full agent run.",
+  "cases": {
+    "ALR-1001": "close",
+    "ALR-1002,ALR-1003": "escalate",
+    "ALR-1004": "close",
+    "ALR-1005": "close",
+    "ALR-1006": "close",
+    "ALR-1007": "escalate",
+    "ALR-1008": "close"
+  }
+}
